@@ -75,7 +75,6 @@ test('a failed option write retains the entire previous saved answer', t => {
   choose(p, 0);
   expectAnswer(p, 0, 'x'.repeat(2000));
   expectAnswer(open(t, stored, data), 2, 'Last saved custom draft');
-  // In-memory custom drafts still work when storage refuses every write.
   stored.maxLength = 0; choose(p, 2); edit(p, 'Unsaved local draft'); choose(p, 1); choose(p, 2);
   expectAnswer(p, 2, 'Unsaved local draft');
 });

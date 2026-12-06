@@ -142,7 +142,6 @@ test('demo and legacy two-argument builder keep the board usable', t => {
   assert.ok(demo.document.querySelector('textarea.prompt').value.includes('<context>'));
 });
 
-
 test('builder refuses missing data blocks before changing the output', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-invalid-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -171,8 +170,6 @@ test('failed standalone publication preserves the previous board across identiti
   assert.equal(fs.readFileSync(output, 'utf8'), existing);
   const replacement = { ...data(), boardId: 'replacement-board' };
   fs.writeFileSync(input, JSON.stringify(replacement));
-  // An OS-enforced file-size limit makes a real partial write fail, without
-  // mocking the builder's implementation or filling the host filesystem.
   const script = 'import resource,runpy,signal,sys; ' +
     'resource.setrlimit(resource.RLIMIT_FSIZE,(256,256)); ' +
     'signal.signal(signal.SIGXFSZ,signal.SIG_IGN); ' +

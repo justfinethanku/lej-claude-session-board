@@ -1,5 +1,3 @@
-// Saved-state restore benchmark; no browser, network or production data.
-// node scripts/benchmark_restore.cjs [baseline-template.html]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -98,8 +96,6 @@ function render(template, config) {
 }
 
 if (process.argv[2] === '--worker') {
-  // Each version/fixture gets a fresh process; peak RSS includes jsdom/setup and
-  // all iterations, not just the timed renderer. It is not a browser memory cost.
   const template = fs.readFileSync(process.argv[3], 'utf8');
   const config = fixtures[process.argv[4]], rows = [];
   for (let round = 0; round < 8; round++) {

@@ -121,7 +121,6 @@ test('repeated refused imports, corrected publication and identity round trips p
     assert.deepEqual([...stored], saved, 'failed import/reload leaves stored answers intact');
   }
   const corrected = board('beta');
-  // Unknown metadata and optional empty lists are valid, not an exhaustive schema gate.
   corrected.extension = { revision: 1 };
   corrected.sessions[0].questions[0].options = [];
   corrected.sessions[0].actions = []; corrected.sessions[0].pastes = null;
@@ -130,7 +129,6 @@ test('repeated refused imports, corrected publication and identity round trips p
   assert.equal(next.doc.querySelector('#reply-decision').value, '');
   assert.deepEqual([...stored], saved, 'new identity does not rewrite alpha state');
   const publishedBeta = fs.readFileSync(f.output);
-  // A late invalid import cannot roll the corrected board back to an older identity.
   const late = board(); late.groups[0].items = { incomplete: true };
   assert.equal(f.build(late).status, 2);
   assert.deepEqual(fs.readFileSync(f.output), publishedBeta);

@@ -3,7 +3,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* LEJ Session Board. One column: a section per open session (state, where it stands, questions with options + editable reply + copy), then the to-do list by who acts, with starter prompts on the items a session can build. Terracotta marks what needs the user and every primary action; nothing else is colored. */
 :root {
   --bg: #FCFCFB; --surface: #FFFFFF; --fg: #232427; --muted: #6B6C70; --rule: #E3E3DF; --field-border: #85868A;
   --accent: #BD4F2E; --accent-fg: #FFFFFF; --accent-soft: #F7E9E4; --ok: #3F6E4A; --field: #FFFFFF;
@@ -214,16 +213,12 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
 <script>
 (function () {
   var data = JSON.parse(document.getElementById('board-data').textContent);
-  // All persistent UI state belongs to one board, even when several boards share
-  // an HTTP origin. Keep identity stable across rebuilds; never import ambiguous
-  // unscoped keys from older versions. Explicit ids also allow project moves.
+  // Scope persistent UI state per board id and never import ambiguous unscoped legacy keys.
   var identity = data.boardId ? ['id', data.boardId] : data.projectFolder ? ['project', data.projectFolder] : ['page', location.pathname];
   var storagePrefix = 'lej-board:' + JSON.stringify(identity) + ':';
   function load(k) { try { return localStorage.getItem(storagePrefix + k); } catch (e) { return null; } }
   function save(k, v) { try { localStorage.setItem(storagePrefix + k, v); return true; } catch (e) { return false; } }
-  // A question is one saved value: selection, visible reply and custom draft
-  // must come from the same edit. Keep a tab's working copy in memory so an
-  // option switch never imports another tab's custom draft mid-conversation.
+  // Keep each tab's working answer in memory so option switches never import another tab's custom draft.
   function loadAnswer(q, opts) {
     try {
       var answer = JSON.parse(load('answer:' + q.id));
@@ -231,8 +226,7 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
           answer.pick >= 0 && answer.pick < opts.length &&
           typeof answer.text === 'string' && typeof answer.own === 'string') return answer;
     } catch (e) {}
-    // Read old scoped keys without rewriting them until the viewer edits.
-    // Reject numeric coercions such as an empty string selecting option zero.
+    // Read legacy scoped keys lazily without rewriting, and reject empty-string coercion to option 0.
     var pick = load('pick:' + q.id);
     var idx = pick !== null && /^(0|[1-9][0-9]*)$/.test(pick) && +pick < opts.length ? +pick :
       Math.max(0, q.options.findIndex(function (o) { return o.rec; }));
@@ -241,13 +235,9 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
       own: own !== null ? own : (opts[idx].own && text !== null ? text : '') };
   }
   function saveAnswer(q, answer) { return save('answer:' + q.id, JSON.stringify(answer)); }
-  // Most board content is plain text: avoid escaping it and invoking the HTML
-  // parser for every label. Only formattedItem parses the documented rich prose.
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (arguments.length > 2) n.textContent = String(text); return n; }
 
-  // Draft failures need their own visible/live feedback: a clipboard success
-  // does not mean the text survived a browser save. Retry uses the current
-  // working value, while each unsaved field independently holds timed refresh.
+  // Track draft save failures separately from clipboard success and hold timed refresh while any field is unsaved.
   function draftFeedback(field, label, write, group) {
     var wrap = el('div', 'draft-feedback');
     var status = el('p', 'draft-status'); status.id = field.id + '-save-status';
@@ -278,8 +268,7 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
     return { box: wrap, save: persist };
   }
 
-  // Board prose supports only the documented <b>/<code> formatting. Parse in an
-  // inert template, then copy text and those elements without any attributes.
+  // Parse rich prose in an inert template and allowlist only <b>/<code> elements without attributes.
   function formattedItem(value) {
     var item = el('li'), source = document.createElement('template');
     source.innerHTML = String(value == null ? '' : value);
@@ -344,27 +333,22 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
       else fallback();
     } catch (e) { fallback(); }
   }
-  // A receipt describes the copied payload, not just a key. Another tab can
-  // finish an old copy after a newer draft has been saved under the same id.
+  // Key copy receipts to the serialized payload so a stale copy from another tab never certifies a newer draft.
   function receipt(text) { return JSON.stringify([1, text]); }
   function copyButton(key, label, payload) {
     var b = el('button', 'copy', 'Copy'); b.type = 'button'; b.copyLabel = label; b.setAttribute('aria-label', label);
     b.copyPayload = payload;
-    // A missing or edit-cleared receipt cannot match a serialized payload.
-    // Avoid assembling and serializing long replies/batches in those cases.
     var copied = load('copied:' + key);
     if (copied && copied === receipt(payload())) markCopied(b);
     return b;
   }
 
-  // Question counts up top, so nobody answers one question and misses the rest below it.
   function nQ(n) { return n + (n === 1 ? ' question needs' : ' questions need') + ' you'; }
   var asking = data.sessions.filter(function (s) { return (s.questions || []).length; });
   var total = asking.reduce(function (n, s) { return n + s.questions.length; }, 0);
   if (total) { var qt = document.getElementById('qtotal'); qt.hidden = false; qt.textContent = nQ(total) + ' across ' + asking.length + (asking.length === 1 ? ' session' : ' sessions'); }
   document.getElementById('stamp').textContent = 'Updated ' + data.updated + ' · kept by the ' + data.manager + ' session';
 
-  // A board nobody has checked in 30 minutes says so, so the user knows not to trust it.
   var checked = Date.parse(data.updatedISO || '');
   function staleness() {
     var box = document.getElementById('stale'), mins = Math.round((Date.now() - checked) / 60000);
@@ -374,15 +358,10 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
   }
   staleness(); setInterval(staleness, 60000);
 
-  // Every answer pasted into a session ends with a reminder to report back, so the board hears about it.
-  // Answers addressed to the manager itself don't need it.
   var reportBack = data.reportBack || ('When you\'ve acted on this, send the ' + data.manager + ' session a one-line update with SendMessage: what you did and what\'s next.');
   function withReport(header, text) { return header === data.manager ? text : text + '\n\n' + reportBack; }
   document.getElementById('todo-intro').textContent = data.todoIntro;
 
-  // One question: its options (the recommended one picked by default), a "Write your own answer" option, an editable
-  // reply and Copy. Copy puts the header line (the session's name, or the manager's for to-do questions), then
-  // "Re: <title>", then the reply.
   function questionBlock(q, header) {
     var box = el('div', 'q');
     var title = el('h3', 'q-title', q.title); title.id = 'question-' + q.id; box.appendChild(title);
@@ -429,13 +408,10 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
     return { box: box, q: q, ta: ta, btn: btn };
   }
 
-  // The manager's overview: one or two short paragraphs on what's happening now and what already happened.
   var ov = document.getElementById('overview');
   String(data.overview || '').split(/\n\s*\n/).forEach(function (p) { if (p.trim()) ov.appendChild(el('p', null, p.trim())); });
   if (!ov.children.length) ov.hidden = true;
 
-  // Urgent sessions first, then sessions with questions, then the rest. Each starts collapsed to its title and what's
-  // needed from the user, and remembers being opened, so the local page's auto-reload doesn't close it.
   function rank(s) { return s.urgent ? 0 : ((s.questions || []).length || (s.pastes || []).length || (s.actions || []).length || s.tone === 'needs') ? 1 : 2; }
   var host = document.getElementById('sessions');
   data.sessions
@@ -460,8 +436,6 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
     if (s.where && s.where.length) {
       var ul = el('ul', 'where'); s.where.forEach(function (w) { ul.appendChild(el('li', null, w)); }); body.appendChild(ul);
     }
-    // Actions: things only the user can do (a key, a click, a setting). Everything needed to do it sits here:
-    // the link, the steps, any text to paste, and a Copy that tells the manager it's done.
     (s.actions || []).forEach(function (a) {
       var box = el('div', 'action'); box.appendChild(el('h3', null, a.title));
       if (a.why) box.appendChild(el('div', 'q-note', a.why));
@@ -477,12 +451,10 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
       db.addEventListener('click', function () { copyText(data.manager + '\nDone: ' + a.title, db, 'act-done:' + a.id); }); da.appendChild(db); box.appendChild(da);
       body.appendChild(box);
     });
-    // Backlog: this workstream's open to-do items, kept in its own section so nothing about it lives elsewhere.
     if ((s.backlog || []).length) {
       var bl = el('details', 'backlog'); bl.appendChild(el('summary', null, 'Backlog (' + s.backlog.length + ')'));
       var bu = el('ul'); s.backlog.forEach(function (b) { bu.appendChild(formattedItem(b)); }); bl.appendChild(bu); body.appendChild(bl);
     }
-    // Reminders: things the user asked to be reminded of. Not questions, so no options and no copy.
     if ((s.reminders || []).length) {
       var rem = el('div', 'reminders'); rem.appendChild(el('h3', null, 'Reminders'));
       var rl = el('ul'); s.reminders.forEach(function (r) {
@@ -497,7 +469,6 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
       var a = questionBlock(q, s.name); answers.push(a); body.appendChild(a.box);
     });
     if (answers.length > 1) {
-      // One paste answers every question in the section: the session name once, then a Re: part per question.
       var allKey = 'all:' + answers.map(function (a) { return a.q.id; }).join('+');
       var allAct = el('div', 'actions copy-all');
       allAct.appendChild(el('span', 'to', 'All ' + answers.length + ' answers in one paste'));
@@ -539,7 +510,6 @@ summary .done-mark { color: var(--ok); margin-left: 8px; font-weight: 500; }
 
   var gh = document.getElementById('groups');
   data.groups.forEach(function (g) {
-    // Each group starts collapsed to its title and item count, and remembers being opened.
     var gkey = 'open:group:' + g.title;
     var grp = el('details', 'group'); if (load(gkey) === '1') grp.open = true;
     grp.addEventListener('toggle', function () { save(gkey, grp.open ? '1' : '0'); });
