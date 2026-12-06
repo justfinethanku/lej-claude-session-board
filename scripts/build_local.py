@@ -84,7 +84,6 @@ def validate_data(data):
             raise ValueError(f"{path}.id: duplicate question id")
         question_ids.add(value["id"])
         for option, opath in items(value, "options", path, required=True):
-            # Empty reply text is useful; do not enforce a fixed option count.
             strings(option, opath, ("label",), ("text",))
             if not isinstance(option.get("text"), str):
                 raise ValueError(f"{opath}.text: expected a string")
@@ -146,8 +145,7 @@ def main():
         + body + "\n" + RELOAD + "\n</body>\n</html>\n"
     )
     dst = Path(args.dst)
-    # Build beside the destination so replacement is atomic on the same
-    # filesystem. A partial write must not truncate the last usable board.
+    # Stage beside destination so os.replace is atomic on the same filesystem and never truncates the board.
     with tempfile.TemporaryDirectory(dir=dst.parent, prefix="." + dst.name + ".") as staging:
         pending = Path(staging) / "board.html"
         pending.write_text(page, encoding="utf-8")

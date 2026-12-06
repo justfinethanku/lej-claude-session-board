@@ -1,6 +1,3 @@
-// Development-only renderer benchmark. No browser/network/GPU work is performed.
-// Optional baseline path compares both renderers in alternating order and checks
-// their rendered DOM/field values match. Timings are jsdom CPU, not browser paint.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,15 +47,12 @@ function render(template, data) {
   Object.defineProperty(window.Element.prototype, 'innerHTML', {
     ...descriptor, set(value) { htmlWrites++; descriptor.set.call(this, value); }
   });
-  // Hold time constant for the staleness text; never include setup or snapshot
-  // serialization in the measured interval. No external resources are loaded.
   window.Date.now = () => Date.parse('2026-11-06T12:00:00Z');
   const script = [...window.document.scripts].find(s => !s.type).textContent;
   const start = performance.now();
   window.eval(script);
   const ms = performance.now() - start;
   const wrap = window.document.querySelector('.wrap');
-  // normalize() treats adjacent text nodes as equivalent (e.g. reminder labels).
   wrap.normalize();
   const snapshot = { html: wrap.outerHTML,
     values: [...wrap.querySelectorAll('textarea,input')].map(n => [n.id, n.value, n.checked]) };
