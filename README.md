@@ -94,6 +94,7 @@ Use your actual skill directory if you installed elsewhere. For an existing boar
 Build or rebuild from that same project folder:
 
 ```bash
+SKILL_DIR="${SKILL_DIR:-$HOME/.claude/skills/lej-session-board}"
 python3 "$SKILL_DIR/scripts/build_local.py" "$SKILL_DIR/assets/board-template.html" "LEJ Session Board.html" --data .session-board/board-data.json
 ```
 
